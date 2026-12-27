@@ -11,6 +11,7 @@ No supports, bearings, magnets, glue, or hardware.
 | `print/golden-bloom_plate.3mf` | Both parts on one plate, for a single-color print |
 | `print/golden-bloom_rotor.stl` | Flower, 115 x 114 x 65 mm (4.5 x 4.5 x 2.6 in) |
 | `print/golden-bloom_stand.stl` | Stand, 126 x 126 x 53 mm (5.0 x 5.0 x 2.1 in) |
+| `Golden Bloom Assembly Guide.docx` | Illustrated step-by-step guide: prepare, assemble, spin, film, troubleshoot |
 | `golden-bloom_simulator.html` | Interactive preview with adjustable speed, frame rate, and shutter; works offline |
 | `golden-bloom_preview.mp4` | Rendered preview at the main speed |
 | `src/bloom.py`, `src/verify.py` | Parametric source and checks |
