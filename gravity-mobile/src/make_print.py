@@ -15,17 +15,14 @@ def merge(items):
     return {k: M.union(v) for k, v in o.items()}
 def plates():
     P = {}
-    for i, p in enumerate(M.panels(True)): P[f"{i+1}_panel_{'ABCD'[i]}_black"] = {"black": put(stand(p, i), 128, 128)}
-    c = {n: M.level(n, M.cup(n)) for n in F.NAMES}; at = dict(Sun=(62, 62), Jupiter=(150, 45), Saturn=(210, 40), Uranus=(136, 100), Neptune=(180, 95), Venus=(220, 90), Earth=(25, 130), Mars=(55, 130), Mercury=(82, 130))
-    g = [{"gray": put(c[n], *at[n])} for n in F.NAMES] + [{"gray": put(M.half("Mercury", k)["gray"], 105 + 14 * i, 132)} for i, k in enumerate((True, False))]
-    g += [{"gray": put(M.canopy().rotate([180, 0, 0]), 60, 195)}] + [{"gray": put(M.slider(), 130 + 34 * (i % 2), 165 + 14 * (i // 2))} for i in range(4)]
-    P["5_wells_gray"] = merge(g)
-    P["6_sun_yellow"] = merge([group(M.half("Sun", True), 95, 128), group(M.half("Sun", False), 155, 128), {"yellow": put(M.peg("Sun"), 125, 165)}])
+    for i, p in enumerate(M.panels(True)): P[f"{i+1}_panel_{'ABCD'[i]}_blue"] = {"blue": put(stand(p, i), 128, 128)}
+    P["5_sun_funnel_blue"] = {"blue": put(M.sun_funnel(), 128, 128)}
+    P["6_sun_yellow"] = merge([group(M.half("Sun", True), 100, 128), group(M.half("Sun", False), 150, 128), {"yellow": put(M.peg("Sun"), 125, 160)}])
+    P["7_mercury_fittings_gray"] = merge([{"gray": put(M.half("Mercury", k)["gray"], 100 + 12 * i, 100)} for i, k in enumerate((True, False))] + [{"gray": put(M.canopy().rotate([180, 0, 0]), 128, 145)}] + [{"gray": put(M.slider(), 130 + 34 * (i % 2), 95 - 14 * (i // 2))} for i in range(4)])
     h = lambda n, k, x, y: group(M.half(n, k), x, y); pg = lambda n, col, x, y: {col: put(M.peg(n), x, y)}
-    P["7_planets_warm"] = merge([h("Jupiter", 1, 95, 110), h("Jupiter", 0, 125, 110), h("Saturn", 1, 155, 110), h("Saturn", 0, 183, 110), group(M.saturn_ring(), 105, 155),
-                                 h("Venus", 1, 140, 135), h("Venus", 0, 156, 135), h("Mars", 1, 140, 152), h("Mars", 0, 156, 152), pg("Jupiter", "beige", 172, 138), pg("Saturn", "beige", 184, 138)])
-    P["8_planets_cool"] = merge([h("Uranus", 1, 100, 115), h("Uranus", 0, 124, 115), h("Neptune", 1, 148, 115), h("Neptune", 0, 172, 115), h("Earth", 1, 112, 135), h("Earth", 0, 130, 135),
-                                 pg("Uranus", "cyan", 148, 135), pg("Neptune", "blue", 160, 135)])
+    P["8_planets_warm"] = merge([h("Jupiter", 1, 95, 110), h("Jupiter", 0, 121, 110), h("Saturn", 1, 146, 110), h("Saturn", 0, 170, 110), group(M.saturn_ring(), 105, 145),
+                                 h("Venus", 1, 136, 132), h("Venus", 0, 150, 132), h("Mars", 1, 136, 146), h("Mars", 0, 150, 146), pg("Jupiter", "beige", 166, 134), pg("Saturn", "beige", 176, 134)])
+    P["9_planets_cool"] = merge([h("Uranus", 1, 100, 115), h("Uranus", 0, 121, 115), h("Neptune", 1, 142, 115), h("Neptune", 0, 163, 115), h("Earth", 1, 112, 133), h("Earth", 0, 126, 133), pg("Uranus", "cyan", 142, 133), pg("Neptune", "cyan", 154, 133)])
     return P
 def write(path, d):
     h = '<?xml version="1.0" encoding="UTF-8"?>\n'; p = "http://schemas.openxmlformats.org/package/2006/"; mats = "".join(f'<base name="{k}" displaycolor="{HEX[k]}FF"/>' for k in d); ob, co = [], []

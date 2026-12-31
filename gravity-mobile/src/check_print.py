@@ -1,4 +1,4 @@
-"""Layer-by-layer support check. usage: check_print.py panel1|...|panel4|cups|balls|control"""
+"""Layer-by-layer support check. usage: check_print.py panel1|...|panel4|funnel|balls|control"""
 import sys, numpy as np, mobile as M, field as F
 from manifold3d import CrossSection as CS, JoinType
 def stand(p, q): return p.rotate([0, 0, -90 * q]).rotate([90, 0, 0])
@@ -22,15 +22,14 @@ def check(name, q, dz=.2, show=True):
                     else: hi = m
                 if lo > .55: steep += f.area() * dz                      # beyond about 70 degrees from vertical
                 if lo > worst[0]: worst = (lo, z - z0)
-                if lo > 2.5: big.append((round(lo, 1), round(z - z0, 1), [round(v, 1) for v in f.bounds()]))
+                if lo > 2.0: big.append((round(lo, 1), round(z - z0, 1), [round(v, 1) for v in f.bounds()]))
         prev = cur
-    print(f"{name:12s} islands {isl:3d}  longest unsupported reach {worst[0]:.1f} mm at {worst[1]:.1f}  over 2.5 mm: {sum(b[0] not in ('ISLAND', 'speck') for b in big)}  specks {sum(b[0] == 'speck' for b in big)}  steep volume {steep:.0f} mm3", [b for b in big if b[0] == 'ISLAND'][:6] if show else "", flush=True)
+    print(f"{name:12s} islands {isl:3d}  longest unsupported reach {worst[0]:.1f} mm at {worst[1]:.1f}  over 2 mm: {sum(b[0] not in ('ISLAND', 'speck') for b in big)}  specks {sum(b[0] == 'speck' for b in big)}  steep volume {steep:.0f} mm3", [b for b in big if b[0] != 'speck'][:14] if show else "", flush=True)
 if __name__ == "__main__":
     a = sys.argv[1]
     if a.startswith("panel"): i = int(a[5]) - 1; check(a, stand(M.panels(True)[i], i))
-    if a == "control": check("CONTROL panel 1 printed lying flat", M.panels(False)[0], show=False)
-    if a == "cups":
-        for n in F.NAMES: check("cup_" + n, M.level(n, M.cup(n)))
+    if a == "control": check("CONTROL panel 1 printed lying flat", M.panels(False)[0], .4, show=False)
+    if a == "funnel": check("sun_funnel", M.sun_funnel())
     if a == "balls":
         for n in F.NAMES:
             for k in (True, False): check(n + (" N" if k else " S"), M.union(M.half(n, k).values()), .12)

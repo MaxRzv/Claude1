@@ -1,9 +1,11 @@
-"""Gravity surface of the Sun and eight planets for one date. Model units mm, physical units SI.
+"""Newtonian gravity surface of the Sun and eight planets for one date. Model units mm, physical units SI.
 
-Depth law      D(x) = K * sum_i log10(1 + PHI_i(x) / PHI0),   PHI_i = GM_i / s_i
-Orbit map      rho = A_sun + C * (r - R_sun)^Q                (r in au, rho in mm)
-Near a planet  s_i = R_i + ((d - a_i) / CW)^(1/QW)            (d = model distance from the planet, mm)
-Far away       s_i = true separation of the mapped points, blended in between W0 and W1 (ln s)
+One scaling rule  every real mass and every real length enters as its cube root:
+                    m_i = (M_i / M_Earth)^(1/3)     rho = L * (r / 1 au)^(1/3)     a_i = 1.7 L * (R_i / 1 au)^(1/3)
+Newton            z(x) = -K * sum_i m_i / |x - x_i|       exact inverse-distance potential, summed over all nine bodies
+Consequence       a body's own well at its surface is proportional to (G M / R)^(1/3), the cube root of its real
+                  surface potential, and the Sun's well at each planet is proportional to (G M_sun / r)^(1/3).
+The factor 1.7 on a_i is the only exaggeration: balls are drawn at 1.7 times their cube-root radius so they can be printed and seen.
 """
 import numpy as np, ephem, math
 
@@ -15,14 +17,8 @@ GM = dict(Sun=132712440041.279419, Mercury=22031.868551, Venus=324858.592, Earth
 RAD = dict(Sun=695700.0, Mercury=2439.4, Venus=6051.8, Earth=6371.0084, Mars=3389.5, Jupiter=69911.0,
            Saturn=58232.0, Uranus=25362.0, Neptune=24622.0)                                      # km, mean radius
 
-PHI0, K = 1e7, 18.0                         # J/kg, mm per factor of ten
-A_J, SP = 10.5, 0.35                        # Jupiter ball radius (mm) and size exponent
-R_OUT, Q, RHO_N = 240.0, 0.40, 209.0        # rim, orbit-map exponent, Neptune's model radius
-CW, QW, W0, W1 = 27.0, 0.25, 24.0, 40.0     # planet zoom
-
-a = {n: A_J * (RAD[n] / RAD["Jupiter"]) ** SP for n in NAMES}
-gm = {n: GM[n] * 1e9 for n in NAMES}
-Rau = {n: RAD[n] * 1e3 / AU for n in NAMES}
+P3 = 1 / 3                                  # the cube-root rule
+R_OUT, RHO_N, BALL, K = 240.0, 209.0, 1.7, 38.0     # rim, Neptune's model radius, ball factor, depth scale (mm2)
 
 
 def helio(date=DATE):
@@ -36,36 +32,25 @@ def helio(date=DATE):
 
 
 H = helio()
-C = (RHO_N - a["Sun"]) / (H["Neptune"][2] - Rau["Sun"]) ** Q
-rho_of = lambda r: a["Sun"] + C * np.maximum(r - Rau["Sun"], 0) ** Q
-r_of = lambda rho: Rau["Sun"] + (np.maximum(rho - a["Sun"], 0) / C) ** (1 / Q)
+gm = {n: GM[n] * 1e9 for n in NAMES}
+L = RHO_N / H["Neptune"][2] ** P3           # mm at 1 au
+MU = {n: (GM[n] / GM["Earth"]) ** P3 for n in NAMES}
+a = {n: BALL * L * (RAD[n] * 1e3 / AU) ** P3 for n in NAMES}
+rho_of = lambda r: L * np.asarray(r, float) ** P3
 SEAM = 79.0                                 # ecliptic longitude of the first panel seam; it lies on model +x
-ang = lambda lon: math.radians(lon - SEAM)
 POS = {"Sun": np.zeros(2)}
-XR = {"Sun": np.zeros(2)}
 for n, (lon, lat, r) in H.items():
-    u = np.array([math.cos(ang(lon)), math.sin(ang(lon))])
-    POS[n], XR[n] = rho_of(r) * u, r * u
+    t = math.radians(lon - SEAM); POS[n] = float(rho_of(r)) * np.array([math.cos(t), math.sin(t)])
 
 
 def terms(x, y):
-    """Depth contributed by each body, mm (positive down)."""
+    """Depth contributed by each body, mm (positive down). Held constant inside a ball, where the sheet ends."""
     x, y = np.asarray(x, float), np.asarray(y, float)
-    rho = np.hypot(x, y); r = r_of(rho); f = r / np.maximum(rho, 1e-9)
-    X, Y = x * f, y * f
-    o = {"Sun": K * np.log10(1 + gm["Sun"] / (np.maximum(r, Rau["Sun"]) * AU) / PHI0)}
-    for n in NAMES[1:]:
-        d = np.hypot(x - POS[n][0], y - POS[n][1])
-        near = Rau[n] + (np.maximum(d - a[n], 0) / CW) ** (1 / QW)
-        far = np.maximum(np.hypot(X - XR[n][0], Y - XR[n][1]), Rau[n])
-        t = np.clip((d - W0) / (W1 - W0), 0, 1); w = t * t * t * (t * (6 * t - 15) + 10)
-        s = np.exp((1 - w) * np.log(near) + w * np.log(far))
-        o[n] = K * np.log10(1 + gm[n] / (s * AU) / PHI0)
-    return o
+    return {n: K * MU[n] / np.maximum(np.hypot(x - POS[n][0], y - POS[n][1]), a[n]) for n in NAMES}
 
 
 def height(x, y):
-    """Surface height, mm. Zero at zero potential; negative is down."""
+    """Surface height, mm. Zero infinitely far away; negative is down."""
     return -sum(terms(x, y).values())
 
 
@@ -74,15 +59,9 @@ def grad(x, y, e=1e-3):
 
 
 if __name__ == "__main__":
-    print("a", {n: round(v, 2) for n, v in a.items()}, "C", round(C, 2))
-    q = np.radians(np.arange(0, 360, 2))
+    q = np.radians(np.arange(0, 360, 3))
     for n in NAMES:
-        rr = np.arange(a[n], 60, .25); sl = []
-        for d in rr:
-            gx, gy = grad(POS[n][0] + d * np.cos(q), POS[n][1] + d * np.sin(q)); sl.append(np.hypot(gx, gy).max())
-        sl = np.array(sl); own = terms(*POS[n])[n]
-        st = [round(float(rr[np.where(sl > t)[0].max()]), 1) if (sl > t).any() else None for t in (1.2, .9, .8)]
-        near = sorted((round(float(np.hypot(*(POS[n] - POS[m]))), 1), m) for m in NAMES if m != n)[:2]
-        print(f"{n:8s} rho {np.hypot(*POS[n]):6.1f} own well {own:5.1f} bottom {height(*POS[n]):7.1f} max slope {sl.max():.1f} | last radius with slope >1.2,.9,.8: {st} | nearest {near}")
-    g = np.linspace(-240, 240, 481); gx, gy = np.meshgrid(g, g); h = height(gx, gy); m = np.hypot(gx, gy) <= 240
-    print("rim height", height(240 * np.cos(q), 240 * np.sin(q)).min().round(1), height(240 * np.cos(q), 240 * np.sin(q)).max().round(1), "min", h[m].min().round(1))
+        P = POS[n]; t = terms(*P); v = [float(np.hypot(*grad(P[0] + (a[n] + d) * np.cos(q), P[1] + (a[n] + d) * np.sin(q))).max()) for d in (.1, 2, 4, 8, 20)]
+        near = min((round(float(np.hypot(*(P - POS[m]))), 1), m) for m in NAMES if m != n)
+        print(f"{n:8s} mass {GM[n]/GM['Earth']:10.3f} m {MU[n]:6.3f} rho {np.hypot(*P):6.1f} ball d {2*a[n]:5.1f} own {t[n]:6.1f} Sun {t['Sun']:5.1f} others {sum(t.values())-t[n]-(t['Sun'] if n!='Sun' else 0):5.2f} total {sum(t.values()):6.1f} | max slope at 0,2,4,8,20 mm outside ball {np.round(v,2)} nearest {near} pos {P.round(1)}")
+    h = height(R_OUT * np.cos(q), R_OUT * np.sin(q)); print("rim", h.min().round(1), h.max().round(1))

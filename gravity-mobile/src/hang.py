@@ -2,6 +2,7 @@
 import numpy as np, json, sys, field as F, mobile as M, view as V
 import scipy.sparse as sp, scipy.sparse.linalg as sl
 RHO, FILL = 1.24e-3, .15                       # g/mm3 PLA; infill of the balls
+RC = {n: (M.SUN + 1.1 if n == "Sun" else F.a[n] + 1.0) for n in F.NAMES}
 H_APEX = 600.0                                 # cord junction above the rim
 def ball_mass(n):                              # 1.2 mm wall + infill
     a = F.a[n]; v = 4 / 3 * np.pi * (a ** 3 - max(a - 1.3, 0) ** 3) + FILL * 4 / 3 * np.pi * max(a - 1.3, 0) ** 3; return v * RHO
@@ -9,21 +10,22 @@ def parts():
     o = []
     for i, p in enumerate(M.panels()): t = V.tm(p); o.append((f"panel_{i+1}", p.volume() * RHO, t.center_mass))
     for n in F.NAMES:
-        t = V.tm(M.cup(n)); o.append((f"cup_{n}", M.cup(n).volume() * RHO, t.center_mass)); o.append((n, ball_mass(n) + (1.2 * RHO * np.pi * F.a[n] ** 2 * 3.9 if n == "Saturn" else 0), np.r_[F.POS[n], F.height(*F.POS[n])]))
+        if n == "Sun": s = M.sun_funnel(); o.append(("cup_Sun", s.volume() * RHO, V.tm(s).center_mass))
+        o.append((n, ball_mass(n) + (1.2 * RHO * np.pi * F.a[n] ** 2 * 3.9 if n == "Saturn" else 0), np.r_[F.POS[n], F.height(*F.POS[n])]))
     for q in range(4):
-        for r in M.SCREWS: x, y = r * np.cos(q * np.pi / 2), r * np.sin(q * np.pi / 2); o.append(("screw", .95, np.array([x, y, F.height(x, y) - 4.6])))
+        for r in M.SCREWS: x, y = r * np.cos(q * np.pi / 2), r * np.sin(q * np.pi / 2); o.append(("screw", .95, np.array([x, y, F.height(x, y) - 4.7])))
     return o
 def frame(E=2300.0, masses=None, verbose=True):
     p = M.PITCH; nd, ix = [], {}
-    keep = lambda x, y: np.hypot(x, y) < F.R_OUT - 2 and all(np.hypot(x - F.POS[n][0], y - F.POS[n][1]) > M.CUP[n] for n in F.NAMES)
+    keep = lambda x, y: np.hypot(x, y) < F.R_OUT - 2 and all(np.hypot(x - F.POS[n][0], y - F.POS[n][1]) > RC[n] - 1 for n in ("Sun",))
     P = lambda i, j: ((i + j) * p / 2 ** .5, (i - j) * p / 2 ** .5)
-    for i in range(-22, 23):
-        for j in range(-22, 23):
+    for i in range(-28, 29):
+        for j in range(-28, 29):
             if keep(*P(i, j)): ix[(i, j)] = len(nd); nd.append(P(i, j))
     el = []                                     # (a, b, width, depth)
     ringn = {}                                  # nodes on collars and rim
     def on(k, x, y): ix_ = len(nd); nd.append((x, y)); ringn.setdefault(k, []).append(ix_); return ix_
-    circles = [("rim", 0, 0, F.R_OUT - 1.7)] + [(n, *F.POS[n], M.CUP[n] + 1.0) for n in F.NAMES]
+    circles = [("rim", 0, 0, F.R_OUT - 1.7)] + [(n, *F.POS[n], RC[n]) for n in ("Sun",)]
     def cross(a, b):                            # where segment a->b meets a circle
         best = None
         for k, cx, cy, r in circles:
@@ -36,24 +38,24 @@ def frame(E=2300.0, masses=None, verbose=True):
         for di, dj in ((1, 0), (0, 1), (-1, 0), (0, -1)):
             b = ix.get((i + di, j + dj))
             if b is not None:
-                if di + dj > 0: el.append((a, b, 2.2, 2.4))
+                if di + dj > 0: el.append((a, b, M.W, M.T))
             else:
                 h = cross(P(i, j), P(i + di, j + dj))
-                if h: q = np.add(P(i, j), np.multiply(h[0], np.subtract(P(i + di, j + dj), P(i, j)))); el.append((a, on(h[1], *q), 2.2, 2.4))
+                if h: q = np.add(P(i, j), np.multiply(h[0], np.subtract(P(i + di, j + dj), P(i, j)))); el.append((a, on(h[1], *q), M.W, M.T))
         for di, dj in ((1, 1), (1, -1)):        # seams lie on x = 0 and y = 0
             if (di == dj and i == j) or (di == -dj and i == -j):
                 b = ix.get((i + di, j + dj))
-                if b is not None: el.append((a, b, 4.8, 9.0))
+                if b is not None: el.append((a, b, 2 * M.RIB_T, M.RIB_D))
                 else:
                     h = cross(P(i, j), P(i + di, j + dj)); 
-                    if h: q = np.add(P(i, j), np.multiply(h[0], np.subtract(P(i + di, j + dj), P(i, j)))); el.append((a, on(h[1], *q), 4.8, 9.0))
+                    if h: q = np.add(P(i, j), np.multiply(h[0], np.subtract(P(i + di, j + dj), P(i, j)))); el.append((a, on(h[1], *q), 2 * M.RIB_T, M.RIB_D))
         if False: pass
     for s in ((1, 1), (-1, -1), (1, -1), (-1, 1)):   # inner seam ends to the Sun collar
-        k = min((k for k in range(1, 23) if (s[0] * k, s[1] * k) in ix)); a = ix[(s[0] * k, s[1] * k)]
-        h = np.array(nd[a]); q = h / np.hypot(*h) * (M.CUP["Sun"] + 1); el.append((a, on("Sun", *q), 4.8, 9.0))
+        k = min((k for k in range(1, 29) if (s[0] * k, s[1] * k) in ix)); a = ix[(s[0] * k, s[1] * k)]
+        h = np.array(nd[a]); q = h / np.hypot(*h) * RC["Sun"]; el.append((a, on("Sun", *q), 2 * M.RIB_T, M.RIB_D))
     lugs = [on("rim", (F.R_OUT - 1.7) * np.cos(np.radians(t)), (F.R_OUT - 1.7) * np.sin(np.radians(t))) for t in M.LUG_A]
     for k, cx, cy, r in circles:
-        q = sorted(set(ringn[k]), key=lambda m: np.arctan2(nd[m][1] - cy, nd[m][0] - cx)); sec = (3.4, 4.5) if k == "rim" else (4.2, 2.4)
+        q = sorted(set(ringn[k]), key=lambda m: np.arctan2(nd[m][1] - cy, nd[m][0] - cx)); sec = (M.RIM_W, 4.3) if k == "rim" else ((3.0, 2.2) if k == "Sun" else (2.4, 2.2))
         el += [(q[i], q[(i + 1) % len(q)], *sec) for i in range(len(q))]
     X = np.array(nd); X = np.c_[X, F.height(X[:, 0], X[:, 1])]; N = len(X); G = E / 2.7
     I, J, S = [], [], []; f = np.zeros(6 * N); info = []
@@ -73,8 +75,9 @@ def frame(E=2300.0, masses=None, verbose=True):
         I.append(np.repeat(dof, 12)); J.append(np.tile(dof, 12)); S.append(K.ravel()); info.append((k, Tm, dof, w, d))
         g = -w * d * L * RHO * 9.80665e-3; f[6 * a + 2] += g / 2; f[6 * b + 2] += g / 2
     sheet = -f[2::6].sum() / 9.80665e-3
-    for n in F.NAMES:                            # cups and balls bear on their collars
-        for m_ in ringn[n]: f[6 * m_ + 2] -= masses[n] * 9.80665e-3 / len(ringn[n])
+    for n in F.NAMES:                            # the Sun funnel bears on its collar, planets on the four nearest nodes
+        on_ = ringn["Sun"] if n == "Sun" else np.argsort(np.hypot(X[:, 0] - F.POS[n][0], X[:, 1] - F.POS[n][1]))[:4]
+        for m_ in on_: f[6 * m_ + 2] -= masses[n] * 9.80665e-3 / len(on_)
     Kt = sp.csr_matrix((np.concatenate(S), (np.concatenate(I), np.concatenate(J))), (6 * N, 6 * N)).tolil()
     W = -f[2::6].sum(); hor = W / 4 * F.R_OUT / H_APEX
     for m_ in lugs: q = X[m_][:2] / np.hypot(*X[m_][:2]); f[6 * m_] -= hor * q[0]; f[6 * m_ + 1] -= hor * q[1]
